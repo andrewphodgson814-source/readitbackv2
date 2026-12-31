@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice Type & Photo Reader</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --danger: #f43f5e;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px 16px;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      display: grid;
+      gap: 20px;
+    }
+    h1 { margin: 0 0 4px; font-size: 1.6rem; }
+    .subtitle { margin: 0; color: var(--muted); font-size: 0.95rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      display: grid;
+      gap: 14px;
+    }
+    label { font-weight: 600; font-size: 0.9rem; display: block; margin-bottom: 6px; }
+    textarea {
+      width: 100%;
+      min-height: 110px;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 1rem;
+      resize: vertical;
+    }
+    select, input[type="number"] {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .row > * { flex: 1 1 180px; }
+    button {
+      padding: 10px 16px;
+      border-radius: 9px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      background: var(--accent);
+      color: #082f49;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: #334155;
+      color: var(--text);
+    }
+    button.secondary:hover { background: #475569; }
+    button.stop {
+      background: var(--danger);
+      color: #fff;
+    }
+    .loop-box {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+    }
+    .loop-box label.inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      cursor: pointer;
+    }
+    video, canvas, img.preview {
+      width: 100%;
+      max-height: 320px;
+      object-fit: contain;
+      border-radius: 10px;
+      background: #090d16;
+      border: 1px solid var(--border);
+    }
+    .status {
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .ocr-output {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      min-height: 64px;
+      white-space: pre-wrap;
+      color: #e2e8f0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div>
+      <h1>Voice Type & Photo Reader</h1>
+      <p class="subtitle">Type to hear it spoken in a loop, or snap a photo to read text aloud.</p>
+    </div>
+
+    <!-- Voice & Accent Settings -->
+    <div class="card">
+      <div class="row">
+        <div>
+          <label for="presetSelect">Accent & Voice Preset (4 Options)</label>
+          <select id="presetSelect">
+            <option value="us-female">1. American Female (en-US)</option>
+            <option value="us-male">2. American Male (en-US)</option>
+            <option value="gb-female">3. British Female (en-GB)</option>
+            <option value="au-male">4. Australian Male (en-AU)</option>
+          </select>
+        </div>
+        <div>
+          <label for="voiceSelect">Exact System Voice (Auto-matched)</label>
+          <select id="voiceSelect"></select>
+        </div>
+      </div>
+      <div class="status" id="voiceStatus">Loading available voices...</div>
+    </div>
+
+    <!-- Type & Loop Section -->
+    <div class="card">
+      <div>
+        <label for="typedText">Text to Read Aloud</label>
+        <textarea id="typedText" placeholder="Type something here and press Speak..."></textarea>
+      </div>
+
+      <div class="loop-box">
+        <label class="inline">
+          <input type="checkbox" id="loopToggle" />
+          Loop typed text
+        </label>
+        <label class="inline">
+          Pause between loops (sec):
+          <input type="number" id="loopDelay" min="0" max="60" step="0.5" value="1.5" style="width: 80px;" />
+        </label>
+      </div>
+
+      <div class="row">
+        <button id="speakBtn" type="button">Speak Typed Text</button>
+        <button id="stopSpeechBtn" type="button" class="stop">Stop Speaking</button>
+      </div>
+    </div>
+
+    <!-- Camera & Photo Reader Section -->
+    <div class="card">
+      <label>Take a Picture to Read Aloud</label>
+      <div class="row">
+        <button id="startCamBtn" type="button" class="secondary">Start Camera</button>
+        <button id="snapBtn" type="button">Take Photo & Read</button>
+        <button id="stopCamBtn" type="button" class="secondary">Stop Camera</button>
+      </div>
+
+      <div>
+        <label for="fileInput">Or upload an image file</label>
+        <input type="file" id="fileInput" accept="image/*" />
+      </div>
+
+      <video id="video" autoplay playsinline></video>
+      <canvas id="canvas" style="display: none;"></canvas>
+      <img id="photoPreview" class="preview" alt="Captured photo preview" style="display: none;" />
+
+      <div class="status" id="ocrStatus">Camera idle.</div>
+      <div>
+        <label>Detected Text in Picture</label>
+        <div class="ocr-output" id="ocrText">No picture scanned yet.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const synth = window.speechSynthesis;
+    const presetSelect = document.getElementById("presetSelect");
+    const voiceSelect = document.getElementById("voiceSelect");
+    const voiceStatus = document.getElementById("voiceStatus");
+    const typedText = document.getElementById("typedText");
+    const loopToggle = document.getElementById("loopToggle");
+    const loopDelay = document.getElementById("loopDelay");
+    const speakBtn = document.getElementById("speakBtn");
+    const stopSpeechBtn = document.getElementById("stopSpeechBtn");
+
+    const startCamBtn = document.getElementById("startCamBtn");
+    const snapBtn = document.getElementById("snapBtn");
+    const stopCamBtn = document.getElementById("stopCamBtn");
+    const fileInput = document.getElementById("fileInput");
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const photoPreview = document.getElementById("photoPreview");
+    const ocrStatus = document.getElementById("ocrStatus");
+    const ocrText = document.getElementById("ocrText");
+
+    let voices = [];
+    let isLooping = false;
+    let loopTimer = null;
+    let cameraStream = null;
+
+    const PRESETS = {
+      "us-female": {
+        lang: "en-US",
+        genderHints: ["female", "woman", "samantha", "victoria", "allison", "ava", "zira", "aria", "jenny", "google us english"],
+        pitch: 1.12,
+        rate: 1.0
+      },
+      "us-male": {
+        lang: "en-US",
+        genderHints: ["male", "man", "alex", "tom", "david", "guy", "christopher", "aaron", "fred"],
+        pitch: 0.92,
+        rate: 1.0
+      },
+      "gb-female": {
+        lang: "en-GB",
+        genderHints: ["female", "woman", "kate", "serena", "martha", "libby", "sonia", "hazel", "google uk english female"],
+        pitch: 1.1,
+        rate: 1.0
+      },
+      "au-male": {
+        lang: "en-AU",
+        genderHints: ["male", "man", "gordon", "lee", "william", "natasha", "google au", "australian"],
+        pitch: 0.95,
+        rate: 1.0
+      }
+    };
+
+    function populateVoices() {
+      voices = synth.getVoices();
+      voiceSelect.innerHTML = "";
+
+      voices.forEach((v, idx) => {
+        const opt = document.createElement("option");
+        opt.value = String(idx);
+        opt.textContent = `${v.name} (${v.lang})${v.default ? " [Default]" : ""}`;
+        voiceSelect.appendChild(opt);
+      });
+
+      if (voices.length > 0) {
+        applyPresetVoice();
+        voiceStatus.textContent = `${voices.length} system voices loaded.`;
+      } else {
+        voiceStatus.textContent = "No voices found yet—try clicking Speak or check browser speech settings.";
+      }
+    }
+
+    function applyPresetVoice() {
+      if (!voices.length) return;
+      const preset = PRESETS[presetSelect.value];
+      const langVoices = voices.filter(v => v.lang.toLowerCase().startsWith(preset.lang.toLowerCase()));
+      const pool = langVoices.length ? langVoices : voices;
+
+      let chosen = pool.find(v =>
+        preset.genderHints.some(hint => v.name.toLowerCase().includes(hint))
+      );
+
+      // Fallback alternation if OS names don't include gender words
+      if (!chosen) {
+        if (presetSelect.value.endsWith("female")) {
+          chosen = pool[0];
+        } else {
+          chosen = pool[Math.min(1, pool.length - 1)];
+        }
+      }
+
+      const idx = voices.indexOf(chosen);
+      if (idx >= 0) voiceSelect.value = String(idx);
+    }
+
+    presetSelect.addEventListener("change", applyPresetVoice);
+    if (speechSynthesis.onvoiceschanged !== undefined) {
+      speechSynthesis.onvoiceschanged = populateVoices;
+    }
+    populateVoices();
+
+    function getSelectedVoiceSettings() {
+      const preset = PRESETS[presetSelect.value];
+      const selectedVoice = voices[Number(voiceSelect.value)] || null;
+      return {
+        voice: selectedVoice,
+        lang: selectedVoice?.lang || preset.lang,
+        pitch: preset.pitch,
+        rate: preset.rate
+      };
+    }
+
+    function stopAllSpeech() {
+      isLooping = false;
+      clearTimeout(loopTimer);
+      synth.cancel();
+    }
+
+    function speakOnce(text, onDone) {
+      const clean = text.trim();
+      if (!clean) return;
+      synth.cancel();
+
+      const { voice, lang, pitch, rate } = getSelectedVoiceSettings();
+      const utter = new SpeechSynthesisUtterance(clean);
+      if (voice) utter.voice = voice;
+      utter.lang = lang;
+      utter.pitch = pitch;
+      utter.rate = rate;
+
+      utter.onend = () => { if (onDone) onDone(); };
+      utter.onerror = () => { if (onDone) onDone(); };
+
+      synth.speak(utter);
+    }
+
+    function runLoop() {
+      if (!isLooping) return;
+      const text = typedText.value.trim();
+      if (!text) {
+        isLooping = false;
+        return;
+      }
+      speakOnce(text, () => {
+        if (!isLooping || !loopToggle.checked) {
+          isLooping = false;
+          return;
+        }
+        const delayMs = Math.max(0, Number(loopDelay.value) || 0) * 1000;
+        loopTimer = setTimeout(runLoop, delayMs);
+      });
+    }
+
+    speakBtn.addEventListener("click", () => {
+      const text = typedText.value.trim();
+      if (!text) return;
+      clearTimeout(loopTimer);
+      if (loopToggle.checked) {
+        isLooping = true;
+        runLoop();
+      } else {
+        isLooping = false;
+        speakOnce(text);
+      }
+    });
+
+    loopToggle.addEventListener("change", () => {
+      if (!loopToggle.checked) {
+        isLooping = false;
+        clearTimeout(loopTimer);
+      } else if (synth.speaking && typedText.value.trim()) {
+        isLooping = true;
+      }
+    });
+
+    stopSpeechBtn.addEventListener("click", stopAllSpeech);
+
+    // Camera & OCR
+    async function startCamera() {
+      try {
+        stopCamera();
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment" },
+          audio: false
+        });
+        video.srcObject = cameraStream;
+        video.style.display = "block";
+        photoPreview.style.display = "none";
+        ocrStatus.textContent = "Camera ready. Click 'Take Photo & Read'.";
+      } catch (err) {
+        ocrStatus.textContent = "Could not access camera: " + err.message;
+      }
+    }
+
+    function stopCamera() {
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream = null;
+      }
+    }
+
+    async function readImageSource(source) {
+      ocrStatus.textContent = "Reading text from picture...";
+      ocrText.textContent = "Scanning...";
+      try {
+        const result = await Tesseract.recognize(source, "eng", {
+          logger: m => {
+            if (m.status === "recognizing text") {
+              ocrStatus.textContent = `Scanning picture: ${Math.round(m.progress * 100)}%`;
+            }
+          }
+        });
+        const detected = (result.data.text || "").trim();
+        if (!detected) {
+          ocrText.textContent = "No readable text found in the picture.";
+          ocrStatus.textContent = "Done (no text detected).";
+          speakOnce("No readable text was found in the picture.");
+          return;
+        }
+        ocrText.textContent = detected;
+        ocrStatus.textContent = "Text found. Reading aloud...";
+        isLooping = false;
+        clearTimeout(loopTimer);
+        speakOnce(detected, () => {
+          ocrStatus.textContent = "Finished reading picture text.";
+        });
+      } catch (err) {
+        ocrStatus.textContent = "Error reading picture: " + err.message;
+      }
+    }
+
+    startCamBtn.addEventListener("click", startCamera);
+    stopCamBtn.addEventListener("click", () => {
+      stopCamera();
+      ocrStatus.textContent = "Camera stopped.";
+    });
+
+    snapBtn.addEventListener("click", () => {
+      if (!video.srcObject) {
+        ocrStatus.textContent = "Start the camera first or upload an image file.";
+        return;
+      }
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const dataUrl = canvas.toDataURL("image/png");
+      photoPreview.src = dataUrl;
+      photoPreview.style.display = "block";
+      readImageSource(dataUrl);
+    });
+
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      photoPreview.src = url;
+      photoPreview.style.display = "block";
+      readImageSource(url);
+    });
+  </script>
+</body>
+</html>
